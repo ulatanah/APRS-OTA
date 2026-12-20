@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Senarai APRS</title>
+<style>
+  :root { font-family: Arial, sans-serif; color: #172033; background: #f3f6fb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; }
+  .container { max-width: 900px; margin: auto; background: #fff; padding: 24px; border-radius: 14px; box-shadow: 0 5px 24px #14213d12; }
+  h1 { margin: 0 0 6px; color: #153b68; }
+  .sub { color: #64748b; margin: 0 0 20px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  input[type="search"], .name-input { width: 100%; border: 1px solid #cbd5e1; border-radius: 7px; padding: 10px; font-size: 15px; }
+  #search { flex: 1 1 220px; }
+  button { border: 0; border-radius: 7px; padding: 10px 14px; cursor: pointer; font-weight: 600; background: #155eaa; color: white; }
+  button:hover { filter: brightness(.94); }
+  button.secondary { background: #e2e8f0; color: #1e293b; }
+  button.danger { background: #b42318; padding: 8px 11px; }
+  .stats { color: #475569; font-size: 14px; margin: 10px 0; }
+  .list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .item { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 7px; min-width: 0; }
+  .number { text-align: right; color: #64748b; font-variant-numeric: tabular-nums; }
+  .name-input { min-width: 0; }
+  .empty { padding: 24px; text-align: center; color: #64748b; }
+  @media (max-width: 520px) {
+    body { padding: 10px; }
+    .container { padding: 16px; }
+    .list { grid-template-columns: 1fr; }
+    .item { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 6px; }
+    button { padding: 9px 11px; }
+  }
+</style>
+</head>
+<body>
+<main class="container">
+  <h1>Senarai APRS</h1>
+  <p class="sub">Senarai boleh diedit. Perubahan disimpan secara automatik dalam pelayar ini.</p>
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="Cari nama / callsign...">
+    <button id="addBtn" type="button">+ Tambah nama</button>
+    <button id="exportBtn" type="button">Muat turun TXT</button>
+    <button id="resetBtn" class="secondary" type="button">Reset asal</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <section class="list" id="list"></section>
+</main>
+<script>
+const originalData = `HOST
+@KQ4DNM
+@KB0RB
+@DL7PJ
+@DB1EPO
+@XE3JCL
+@DL4DP
+@DL9TD
+@DK7JP
+KR4EOD
+KB0RB
+DL7PJ
+DL4DP
+W9DSG
+KE4PIC
+M1AFY
+DL9TD
+DK7JP
+DB1EPO
+YO3SP
+VK2JKB
+PD3RON
+KG5GSI
+K7XST
+K0AJG
+XE3JCL
+9W2KEY
+HB9GUR
+CE4JWI`;
+const initialNames = originalData.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+let names = [...initialNames];
+const listEl = document.getElementById('list');
+const searchEl = document.getElementById('search');
+const statsEl = document.getElementById('stats');
+const storageKey = 'editable-aprs-list-v1';
+
+try {
+  const saved = localStorage.getItem(storageKey);
+  if (saved !== null) names = JSON.parse(saved);
+} catch (e) { /* gunakan senarai asal jika simpanan tidak boleh dibaca */ }
+
+function save() {
+  localStorage.setItem(storageKey, JSON.stringify(names));
+  render();
+}
+function render() {
+  const query = searchEl.value.trim().toLowerCase();
+  listEl.innerHTML = '';
+  let shown = 0;
+  names.forEach((name, index) => {
+    if (!name.toLowerCase().includes(query)) return;
+    shown++;
+    const row = document.createElement('div');
+    row.className = 'item';
+
+    const number = document.createElement('span');
+    number.className = 'number';
+    number.textContent = (index + 1) + '.';
+
+    const input = document.createElement('input');
+    input.className = 'name-input';
+    input.type = 'text';
+    input.value = name;
+    input.setAttribute('aria-label', 'Nama nombor ' + (index + 1));
+    input.addEventListener('change', () => {
+      names[index] = input.value.trim();
+      save();
+    });
+
+    const remove = document.createElement('button');
+    remove.className = 'danger';
+    remove.type = 'button';
+    remove.textContent = 'Padam';
+    remove.addEventListener('click', () => {
+      if (confirm('Padam item nombor ' + (index + 1) + '?')) {
+        names.splice(index, 1);
+        save();
+      }
+    });
+
+    row.append(number, input, remove);
+    listEl.appendChild(row);
+  });
+  if (!shown) listEl.innerHTML = '<div class="empty">Tiada nama ditemui.</div>';
+  statsEl.textContent = `Jumlah: ${names.length} item | Dipaparkan: ${shown} item`;
+}
+searchEl.addEventListener('input', render);
+document.getElementById('addBtn').addEventListener('click', () => {
+  names.push('');
+  save();
+  const inputs = listEl.querySelectorAll('.name-input');
+  if (inputs.length) {
+    const last = inputs[inputs.length - 1];
+    last.focus();
+    last.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+});
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const content = names.map((name, i) => `${i + 1}. ${name}`).join('\n');
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'senarai-aprs.txt';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if (confirm('Kembalikan senarai kepada data asal? Semua suntingan akan hilang.')) {
+    names = [...initialNames];
+    save();
+  }
+});
+render();
+</script>
+</body>
+</html>
